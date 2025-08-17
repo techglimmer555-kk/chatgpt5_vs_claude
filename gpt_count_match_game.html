@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ladybug Count & Match</title>
+  <style>
+    :root{
+      --bg:#f7fbff;
+      --ink:#102a43;
+      --accent:#27ae60;
+      --accent-2:#2d7ff9;
+      --card:#ffffff;
+      --muted:#8898aa;
+      --error:#e74c3c;
+      --ok:#27ae60;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      color:var(--ink);
+      background:radial-gradient(1200px 1200px at 10% -10%, #e8f2ff 0%, transparent 40%),
+                 radial-gradient(1200px 1200px at 110% 110%, #e8fff0 0%, transparent 40%),
+                 var(--bg);
+    }
+    header{
+      max-width:1100px; margin:24px auto 8px; padding:0 16px;
+      display:flex; align-items:center; justify-content:space-between;
+    }
+    h1{font-size:clamp(20px, 3.5vw, 32px); margin:0; letter-spacing:.3px}
+    .controls{display:flex; gap:8px; align-items:center}
+    button{
+      appearance:none; border:0; background:var(--accent-2); color:#fff; padding:10px 14px; border-radius:12px;
+      font-weight:600; cursor:pointer; box-shadow:0 6px 14px rgba(45,127,249,.25);
+    }
+    button.secondary{background:#e6eefc; color:#2d5bd1; box-shadow:none}
+    button:active{transform:translateY(1px)}
+
+    main{
+      max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:16px;
+      grid-template-columns: 1fr minmax(220px, 280px);
+    }
+    .board{
+      background:var(--card); border-radius:18px; padding:16px; box-shadow:0 10px 30px rgba(18,38,63,.08);
+    }
+    .row{display:grid; grid-template-columns: 1fr 120px; align-items:center; gap:16px; padding:10px 8px}
+    .row + .row{border-top:1px dashed #e6edf5}
+
+    /* Ladybug drawing */
+    .ladybug{position:relative; height:140px; display:flex; align-items:center; gap:16px}
+    .shell{
+      position:relative; width:220px; height:140px; background:#f44336; border-radius:160px 160px 80px 80px; box-shadow: inset 0 -8px 0 rgba(0,0,0,.08);
+      border:6px solid #1a1a1a;
+    }
+    .split{position:absolute; left:calc(50% - 3px); top:10px; bottom:28px; width:6px; background:#1a1a1a; border-radius:6px}
+    .dot{position:absolute; width:30px; height:30px; background:#111; border-radius:50%; box-shadow:inset 0 0 0 2px rgba(255,255,255,.05)}
+    .head{width:78px; height:78px; background:#111; border-radius:50%; position:relative; margin-left:-12px}
+    .eye{position:absolute; width:20px; height:20px; background:#fff; border-radius:50%; top:22px}
+    .eye.left{left:18px}
+    .eye.right{left:40px}
+    .pupil{position:absolute; width:8px; height:8px; background:#111; border-radius:50%; top:6px; left:6px}
+    .antenna{position:absolute; width:4px; height:20px; background:#111; top:-14px; transform-origin:bottom}
+    .antenna.left{left:24px; transform:rotate(-15deg)}
+    .antenna.right{left:46px; transform:rotate(15deg)}
+    .legbar{position:absolute; bottom:-4px; left:14px; right:14px; display:flex; justify-content:space-between}
+    .leg{width:14px; height:6px; background:#111; border-radius:4px}
+
+    /* Dropzone */
+    .dropzone{
+      position:relative; height:120px; border:2px dashed #c9d6e6; border-radius:16px; display:flex; align-items:center; justify-content:center;
+      background:repeating-linear-gradient(135deg,#fbfdff 0 16px,#f6f9ff 16px 32px);
+      color:#9aa9bd; font-weight:700; user-select:none;
+    }
+    .dropzone.accept{border-color:var(--ok)}
+    .dropzone.reject{border-color:var(--error)}
+    .dropzone.filled{border-style:solid; background:#f7fff9; color:var(--ok)}
+
+    /* Leaves */
+    aside{
+      background:var(--card); border-radius:18px; padding:16px; box-shadow:0 10px 30px rgba(18,38,63,.08);
+      display:flex; flex-direction:column; gap:12px;
+    }
+    .leaf{ width:100%; max-width:220px; aspect-ratio: 1.1/1; cursor:grab; user-select:none; position:relative }
+    .leaf:active{cursor:grabbing}
+    .leaf svg{width:100%; height:100%}
+    .leaf text{font-family:inherit; font-weight:800; font-size:48px}
+
+    .tally{font-weight:600; color:var(--muted); margin-top:8px}
+    .toast{position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(20px); opacity:0; transition:.35s ease; background:#111; color:#fff; padding:10px 14px; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+    @media (max-width: 860px){
+      main{grid-template-columns:1fr}
+      .row{grid-template-columns:1fr}
+      aside{order:-1}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Count the Spots & Match the Leaf 🍃🐞</h1>
+    <div class="controls">
+      <button id="shuffle">Shuffle Leaves</button>
+      <button id="reset" class="secondary">Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="board" id="board" aria-label="Ladybug board"></section>
+    <aside aria-label="Leaves to drag">
+      <div id="leafRack"></div>
+      <div class="tally" id="tally">0 / 5 correct</div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // --- Game data (top-to-bottom counts like the worksheet) ---
+    const BUG_COUNTS = [4, 9, 1, 2, 8];
+
+    // Predefined dot coordinates for nice layouts inside the shell (percentage)
+    const DOT_LAYOUTS = {
+      1: [[50,55]],
+      2: [[35,40],[65,70]],
+      4: [[32,35],[68,35],[32,70],[68,70]],
+      8: [[25,32],[50,30],[75,32],[25,55],[75,55],[25,78],[50,80],[75,78]],
+      9: [[25,32],[50,30],[75,32],[25,55],[50,55],[75,55],[25,78],[50,80],[75,78]]
+    };
+
+    const board = document.getElementById('board');
+    const leafRack = document.getElementById('leafRack');
+    const tally = document.getElementById('tally');
+    const toast = document.getElementById('toast');
+
+    let correct = 0;
+
+    function showToast(msg){
+      toast.textContent = msg; toast.classList.add('show');
+      setTimeout(()=>toast.classList.remove('show'), 1200);
+    }
+
+    function el(tag, cls){ const x = document.createElement(tag); if(cls) x.className = cls; return x; }
+
+    function makeLadybug(count, index){
+      const row = el('div','row');
+      const lady = el('div','ladybug');
+
+      // Head
+      const head = el('div','head');
+      const eyeL = el('div','eye left'); eyeL.appendChild(el('div','pupil'));
+      const eyeR = el('div','eye right'); eyeR.appendChild(el('div','pupil'));
+      const antL = el('div','antenna left');
+      const antR = el('div','antenna right');
+      head.append(antL, antR, eyeL, eyeR);
+
+      // Shell
+      const shell = el('div','shell');
+      const split = el('div','split');
+      shell.appendChild(split);
+
+      const layout = DOT_LAYOUTS[count] || [];
+      layout.forEach(([x,y])=>{
+        const d = el('div','dot');
+        d.style.left = `calc(${x}% - 15px)`;
+        d.style.top  = `calc(${y}% - 15px)`;
+        shell.appendChild(d);
+      });
+
+      // legs (purely decorative)
+      const legbar = el('div','legbar');
+      for(let i=0;i<6;i++){ legbar.appendChild(el('div','leg')); }
+      shell.appendChild(legbar);
+
+      lady.append(shell, head);
+
+      // Dropzone for matching
+      const dz = el('div','dropzone');
+      dz.setAttribute('data-accept', String(count));
+      dz.setAttribute('aria-label', `Drop the leaf with number ${count} here`);
+      dz.textContent = 'Drop number here';
+
+      // DnD events
+      dz.addEventListener('dragover', (e)=>{
+        e.preventDefault();
+        const want = dz.dataset.accept;
+        const have = e.dataTransfer.getData('text/plain');
+        dz.classList.toggle('accept', want===have);
+        dz.classList.toggle('reject', want!==have);
+      });
+      dz.addEventListener('dragleave', ()=>{ dz.classList.remove('accept','reject'); });
+      dz.addEventListener('drop', (e)=>{
+        e.preventDefault();
+        dz.classList.remove('accept','reject');
+        const have = e.dataTransfer.getData('text/plain');
+        if(have === dz.dataset.accept){
+          // place the dragged leaf inside and lock
+          const leafId = e.dataTransfer.getData('text/id');
+          const leaf = document.getElementById(leafId);
+          if(leaf){ dz.textContent=''; dz.appendChild(leaf); }
+          dz.classList.add('filled');
+          dz.style.pointerEvents='none';
+          correct++;
+          updateTally();
+          chime();
+          if(correct===BUG_COUNTS.length){
+            showToast('Great job! All matched!');
+            confetti();
+          }
+        }else{
+          showToast("Oops — try another leaf.");
+          buzz();
+        }
+      });
+
+      row.append(lady, dz);
+      return row;
+    }
+
+    function makeLeaf(number){
+      const wrap = el('div','leaf');
+      wrap.id = `leaf-${number}-${Math.random().toString(36).slice(2,7)}`;
+      wrap.setAttribute('draggable','true');
+      wrap.setAttribute('data-number', String(number));
+      wrap.setAttribute('role','button');
+      wrap.setAttribute('aria-label', `Leaf with number ${number}`);
+
+      // Simple SVG leaf
+      wrap.innerHTML = `
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3" flood-opacity=".25" />
+            </filter>
+          </defs>
+          <path filter="url(#s)" d="M70 12c16 3 33 15 37 33 5 20-9 44-34 55-26 11-55 5-61-11-6-17 12-32 24-38 13-7 12-25 17-31 5-7 11-9 17-8z" fill="#8bd17c" stroke="#1b5e20" stroke-width="3" />
+          <path d="M18 98c22-6 44-24 66-54" stroke="#1b5e20" stroke-width="3" fill="none" />
+          <text x="60" y="70" text-anchor="middle" dominant-baseline="central">${number}</text>
+        </svg>
+      `;
+
+      wrap.addEventListener('dragstart', e=>{
+        e.dataTransfer.setData('text/plain', String(number));
+        e.dataTransfer.setData('text/id', wrap.id);
+        // ensure a drag image exists on Safari/iOS
+        if(e.dataTransfer.setDragImage){
+          const img = wrap.querySelector('svg');
+          e.dataTransfer.setDragImage(img, img.clientWidth/2, img.clientHeight/2);
+        }
+      });
+
+      return wrap;
+    }
+
+    function updateTally(){
+      tally.textContent = `${correct} / ${BUG_COUNTS.length} correct`;
+    }
+
+    function shuffle(arr){
+      for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()* (i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; }
+      return arr;
+    }
+
+    function initBoard(){
+      board.innerHTML='';
+      BUG_COUNTS.forEach((n,i)=> board.appendChild(makeLadybug(n,i)) );
+      updateTally();
+    }
+
+    function initLeaves(){
+      leafRack.innerHTML='';
+      shuffle([...BUG_COUNTS]).forEach(n=> leafRack.appendChild(makeLeaf(n)) );
+    }
+
+    // Fun auditory feedback
+    function beep(freq, dur, type='sine', gain=.05){
+      try{
+        const actx = new (window.AudioContext||window.webkitAudioContext)();
+        const o = actx.createOscillator();
+        const g = actx.createGain();
+        o.type = type; o.frequency.value=freq; g.gain.value=gain; o.connect(g); g.connect(actx.destination); o.start();
+        setTimeout(()=>{o.stop();actx.close();}, dur);
+      }catch(e){}
+    }
+    function chime(){ beep(650,130,'sine',.04); setTimeout(()=>beep(880,150,'sine',.04),90); }
+    function buzz(){ beep(140,180,'square',.05); }
+
+    function confetti(){
+      // lightweight confetti: floating leaves from rack
+      const rect = leafRack.getBoundingClientRect();
+      for(let i=0;i<10;i++){
+        const leaf = makeLeaf('🎉');
+        leaf.style.position='fixed';
+        leaf.style.left = (rect.left + Math.random()*rect.width) + 'px';
+        leaf.style.top = (rect.top + Math.random()*20) + 'px';
+        leaf.style.transform = 'scale(.4)';
+        document.body.appendChild(leaf);
+        const dx = (Math.random()*2-1)*200;
+        const dy = 500 + Math.random()*200;
+        const rot = (Math.random()*2-1)*360;
+        leaf.animate([
+          { transform: 'translate(0,0) rotate(0deg) scale(.4)', opacity:1 },
+          { transform: `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(.4)`, opacity:0 }
+        ], { duration: 1800 + Math.random()*500, easing: 'cubic-bezier(.2,.7,.2,1)' })
+        .addEventListener('finish', ()=> leaf.remove());
+      }
+    }
+
+    // Buttons
+    document.getElementById('shuffle').addEventListener('click', ()=>{ initLeaves(); showToast('Leaves shuffled'); });
+    document.getElementById('reset').addEventListener('click', ()=>{
+      correct=0; initBoard(); initLeaves(); showToast('Game reset');
+    });
+
+    // Kick off
+    initBoard();
+    initLeaves();
+  </script>
+</body>
+</html>
