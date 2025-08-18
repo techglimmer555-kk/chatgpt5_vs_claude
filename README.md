@@ -1,7 +1,7 @@
 🎮📊 Interactive Web Projects -
 ===========================================
 
-These are the experiments done by TechGlimmer.io team.
+These are the experiments done by https://techglimmer.io/ team.
 This repository contains two interactive web applications created by two AI models, ChatGPT5 and Claude.
 Both projects are built with same prompts and same languages HTML, CSS, and JavaScript:
 🐞 Ladybug Count & Match Game - A fun drag and drop math activity for toddlers.
